@@ -1,6 +1,6 @@
 [project]
 name = "fimserve"
-version = "0.2.13"
+version = "0.2.14"
 description = "Framework which is developed with the purpose of quickly generating Flood Inundation Maps (FIM) for emergency response and risk assessment. It is developed under Surface Dynamics Modeling Lab (SDML)."
 authors = [
     { name = "Surface Dynamics Modeling Lab (SDML)" },
@@ -10,7 +10,9 @@ maintainers = [{ name = "Supath Dhital", email = "sdhital@crimson.ua.edu" }]
 license = { text = "GPL-3.0" }
 readme = "README.md"
 # Upper bound tracks teehr, which supports <3.14. Colab runs 3.13.
-requires-python = ">=3.10,<3.14"
+# 3.10 is end-of-life (Oct 2026), and the security fixes for pillow, filelock,
+# soupsieve and tornado are only published for 3.11+.
+requires-python = ">=3.11,<3.14"
 # Floors are the oldest release that actually works, not the newest available.
 # Raising them forces hosted notebooks (Colab) to swap out preinstalled binary
 # packages, which breaks the already-imported numpy/pyarrow ABI in a live kernel.
@@ -28,7 +30,7 @@ dependencies = [
     "matplotlib>=3.7",
     "awscli>=1.32",
     "boto3>=1.34",
-    "aiohttp>=3.9",
+    "aiohttp>=3.14.4",
     "beautifulsoup4>=4.12",
     "tabulate>=0.9",
     "tqdm>=4.66",
@@ -39,6 +41,11 @@ dependencies = [
     # source build that needs CMake. numba <0.63 pins llvmlite to 0.45, the last
     # release with an x86_64 wheel. Every other platform is left unconstrained.
     "numba<0.63; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    # Same story for cryptography (teehr -> gcsfs -> google-auth): 49+ ships no
+    # macOS x86_64 wheel, so Intel Macs would need a Rust toolchain to build it.
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    # fastavro 1.14.0 (teehr) published no CPython 3.13 macOS wheel at all.
+    "fastavro!=1.14.0; sys_platform == 'darwin' and python_version == '3.13'",
 ]
 
 [project.optional-dependencies]
@@ -46,9 +53,13 @@ dependencies = [
 # ipykernel/notebook under a live kernel is what breaks `import fimserve` there.
 notebook = [
     "jupyter>=1.1.1",
-    "notebook>=7.6.1",
+    "notebook>=7.6.3",
     "ipykernel>=7.3.0",
     "localtileserver>=1.0.0",
+    # Intel Mac only: these dropped macOS x86_64 wheels. nbconvert 7.18 pulls
+    # turbohtml (no x86_64 wheel); 7.17.2 is still security-patched.
+    "nbconvert>=7.17.2,<7.18; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "argon2-cffi-bindings<26; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
 dev = [
@@ -61,13 +72,23 @@ dev = [
 
 # Install with: pip install "fimserve[sm]"
 # This pulls in PyTorch and SM-enhancement runtime dependencies.
+# Not supported on Intel Macs: PyTorch stopped shipping macOS x86_64 wheels
+# after 2.2.2, which predates NumPy 2 support.
 sm = [
     "pytorch-lightning>=2.6.5,<3",
     "torchmetrics>=1.9.0,<2",
 ]
 
 [tool.uv]
-override-dependencies = ["pyiceberg>=0.10.0,<0.11.0"]
+# Applies to uv lock/sync only. teehr 0.6.6 pins protobuf==5.28.3 and lxml<6,
+# both of which have published CVEs; the patched releases are API-compatible.
+# teehr's pyarrow<21 and fsspec<2026 pins are left alone: lifting them would
+# also mean moving s3fs/gcsfs/dask past what teehr supports.
+override-dependencies = [
+    "pyiceberg>=0.10.0,<0.11.0",
+    "protobuf>=5.29.6,<6",
+    "lxml>=6.1.0,<7",
+]
 
 [project.urls]
 Homepage = "https://github.com/sdmlua/FIMserv"

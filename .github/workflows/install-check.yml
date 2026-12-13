@@ -1,0 +1,78 @@
+# Guards against the "Failed to build <package>" class of install errors.
+#
+# Upstream packages sometimes stop publishing wheels for a platform (e.g.
+# cryptography and llvmlite dropped Intel macOS). pip then silently falls back to
+# a source build, which needs Rust/CMake/a C compiler that most users don't have.
+# GitHub runners ship those toolchains, so a plain `pip install` in CI would
+# hide the problem: this workflow forbids source builds instead.
+
+name: Install check
+
+on:
+  pull_request:
+    paths: ["pyproject.toml", "uv.lock", "requirements.txt", ".github/workflows/install-check.yml"]
+  push:
+    branches: [main]
+    paths: ["pyproject.toml", "uv.lock", "requirements.txt", ".github/workflows/install-check.yml"]
+  schedule:
+    - cron: "0 6 1 * *"   # monthly: catch upstream wheel removals between releases
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# pyspark ships only as an sdist and pyiceberg 0.10 has no CPython 3.13 wheels;
+# both build without a compiler (pure Python fallback), so they are allowed.
+env:
+  WHEEL_ONLY: --only-binary :all: --no-binary pyspark --no-binary pyiceberg
+
+jobs:
+  resolve:
+    name: Wheels exist (${{ matrix.platform }}, py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [aarch64-apple-darwin, x86_64-apple-darwin, x86_64-pc-windows-msvc, x86_64-unknown-linux-gnu]
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Resolve from PyPI with source builds forbidden
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          # PyTorch has no Intel Mac wheels, so the sm extra is unsupported there.
+          if [ "${{ matrix.platform }}" = "x86_64-apple-darwin" ]; then
+            extras="--extra notebook --extra dev"
+          else
+            extras="--all-extras"
+          fi
+          uv pip compile pyproject.toml $extras \
+            --python-platform ${{ matrix.platform }} \
+            --python-version ${{ matrix.python }} \
+            $WHEEL_ONLY -o /dev/null
+
+  install:
+    name: Install and import (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the locked versions with source builds forbidden
+        shell: bash
+        run: |
+          uv venv
+          uv export --locked --extra notebook --no-hashes --no-emit-project -o locked.txt
+          uv pip install -r locked.txt ${{ env.WHEEL_ONLY }}
+          uv pip install --no-deps -e .
+      - name: Import
+        shell: bash
+        run: uv run --no-sync python -c "import fimserve, teehr; print('fimserve OK')"

@@ -14,7 +14,7 @@ Thank you for your interest in contributing to **FIMserv**! This tool is develop
 2. **Create a virtual environment** (recommended) and install the package in editable mode with the development dependencies:
 
    ```bash
-   conda create --name fimserve python==3.10
+   conda create --name fimserve python=3.12
    conda activate fimserve
 
    pip install -e ".[dev]"

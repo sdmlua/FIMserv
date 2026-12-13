@@ -66,27 +66,46 @@ FIMserv/
 Although not mandatory, 
 **we strongly recommend users create a virtual environment and install this package on that virtual environment to avoid the conflict between system dependencies and package dependencies.**
 
-**‼️ If your system doesnot have git, install it first. Download link of git for windows or MacOS: https://git-scm.com/downloads and GDAL (gdal-config) is also needed to setup the build of this installation, install it on your system - https://gdal.org/en/stable/download.html**
+FIMserv supports **Python 3.11, 3.12 and 3.13** on Windows, macOS (Apple Silicon and Intel) and Linux. Every dependency installs from a prebuilt wheel, so no compiler, Rust, CMake or separate GDAL install is needed.
+
+**‼️ Apple Silicon Macs (M1/M2/M3/M4): use a native arm64 Python.** If the Python (or `uv`) you use was installed for Intel, everything runs under Rosetta as x86_64, and some packages (for example `cryptography`) no longer publish Intel Mac wheels and will try to compile from source. Check with:
+```bash
+python -c "import platform; print(platform.machine())"   # should print arm64
+uv --version                                             # should end in aarch64-apple-darwin
+```
+If either says `x86_64`, reinstall it natively (e.g. `curl -LsSf https://astral.sh/uv/install.sh | sh`), or create the environment with `uv venv --python cpython-3.12-macos-aarch64`.
 
 **For conda users**
 ```bash
 #creating a virtual environment using conda
-conda create --name fimserve python==3.10
+conda create --name fimserve python=3.12
 
 #Activate environment
 conda activate fimserve
 ```
 
-**If you don't have conda**
+**Using uv (recommended)**
 ```bash
-#create a virtual env using 'venv'
-python -m venv fimserve python==3.10
+uv venv --python 3.12 fimserve
 
 #activate environment
 #For MAC Users
 source fimserve/bin/activate
 
-#For WINDOW Users
+#For WINDOWS Users
+fimserve\Scripts\activate
+```
+
+**If you don't have conda or uv**
+```bash
+#create a virtual env using 'venv' (with Python 3.11-3.13)
+python -m venv fimserve
+
+#activate environment
+#For MAC Users
+source fimserve/bin/activate
+
+#For WINDOWS Users
 fimserve\Scripts\activate
 ```
 
